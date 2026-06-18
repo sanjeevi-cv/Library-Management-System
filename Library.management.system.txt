@@ -1,0 +1,438 @@
+
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <limits>
+
+using namespace std;
+
+string toLower(const string &s) {
+    string result = s;
+    transform(result.begin(), result.end(), result.begin(),
+              [](unsigned char c) { return tolower(c); });
+    return result;
+}
+
+bool containsIgnoreCase(const string &text, const string &query) {
+    return toLower(text).find(toLower(query)) != string::npos;
+}
+
+int readIntInput(const string &prompt) {
+    int value;
+    while (true) {
+        cout << prompt;
+        if (cin >> value) {
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            return value;
+        }
+        cout << "Invalid input. Please enter a number.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+string readLineInput(const string &prompt) {
+    string value;
+    cout << prompt;
+    getline(cin, value);
+    return value;
+}
+
+
+class Book {
+public:
+    int id;
+    string title;
+    string author;
+    int totalCopies;
+    int availableCopies;
+
+    Book() : id(0), totalCopies(0), availableCopies(0) {}
+
+    Book(int id, string title, string author, int totalCopies, int availableCopies)
+        : id(id), title(move(title)), author(move(author)),
+          totalCopies(totalCopies), availableCopies(availableCopies) {}
+
+    string toFileLine() const {
+        ostringstream oss;
+        oss << id << '|' << title << '|' << author << '|'
+            << totalCopies << '|' << availableCopies;
+        return oss.str();
+    }
+
+    static Book fromFileLine(const string &line) {
+        stringstream ss(line);
+        string idStr, title, author, totalStr, availStr;
+        getline(ss, idStr, '|');
+        getline(ss, title, '|');
+        getline(ss, author, '|');
+        getline(ss, totalStr, '|');
+        getline(ss, availStr, '|');
+        return Book(stoi(idStr), title, author, stoi(totalStr), stoi(availStr));
+    }
+
+    void display() const {
+        cout << "ID: " << id
+             << " | Title: " << title
+             << " | Author: " << author
+             << " | Total Copies: " << totalCopies
+             << " | Available: " << availableCopies << '\n';
+    }
+};
+
+
+class Member {
+public:
+    int id;
+    string name;
+    string contact;
+    vector<int> borrowedBookIds;
+
+    Member() : id(0) {}
+
+    Member(int id, string name, string contact)
+        : id(id), name(move(name)), contact(move(contact)) {}
+
+    string toFileLine() const {
+        ostringstream oss;
+        oss << id << '|' << name << '|' << contact << '|';
+        for (size_t i = 0; i < borrowedBookIds.size(); ++i) {
+            oss << borrowedBookIds[i];
+            if (i + 1 < borrowedBookIds.size()) oss << ',';
+        }
+        return oss.str();
+    }
+
+    static Member fromFileLine(const string &line) {
+        stringstream ss(line);
+        string idStr, name, contact, borrowedStr;
+        getline(ss, idStr, '|');
+        getline(ss, name, '|');
+        getline(ss, contact, '|');
+        getline(ss, borrowedStr, '|');
+
+        Member m(stoi(idStr), name, contact);
+        if (!borrowedStr.empty()) {
+            stringstream bs(borrowedStr);
+            string token;
+            while (getline(bs, token, ',')) {
+                if (!token.empty()) m.borrowedBookIds.push_back(stoi(token));
+            }
+        }
+        return m;
+    }
+
+    void display() const {
+        cout << "ID: " << id
+             << " | Name: " << name
+             << " | Contact: " << contact
+             << " | Books Borrowed: " << borrowedBookIds.size() << '\n';
+    }
+};
+
+
+class Library {
+private:
+    vector<Book> books;
+    vector<Member> members;
+
+    const string booksFile = "books.txt";
+    const string membersFile = "members.txt";
+    const string recordsFile = "records.txt"; 
+    int nextBookId = 1;
+    int nextMemberId = 1;
+
+public:
+    Library() {
+        loadBooks();
+        loadMembers();
+        computeNextIds();
+    }
+
+
+    void loadBooks() {
+        ifstream in(booksFile);
+        if (!in) return;
+        string line;
+        while (getline(in, line)) {
+            if (!line.empty()) books.push_back(Book::fromFileLine(line));
+        }
+    }
+
+    void loadMembers() {
+        ifstream in(membersFile);
+        if (!in) return;
+        string line;
+        while (getline(in, line)) {
+            if (!line.empty()) members.push_back(Member::fromFileLine(line));
+        }
+    }
+
+    void saveBooks() const {
+        ofstream out(booksFile, ios::trunc);
+        for (const auto &b : books) out << b.toFileLine() << '\n';
+    }
+
+    void saveMembers() const {
+        ofstream out(membersFile, ios::trunc);
+        for (const auto &m : members) out << m.toFileLine() << '\n';
+    }
+
+    void logRecord(const string &event) const {
+        ofstream out(recordsFile, ios::app);
+        out << event << '\n';
+    }
+
+    void computeNextIds() {
+        for (const auto &b : books) nextBookId = max(nextBookId, b.id + 1);
+        for (const auto &m : members) nextMemberId = max(nextMemberId, m.id + 1);
+    }
+
+
+    void addBook() {
+        string title = readLineInput("Enter book title: ");
+        string author = readLineInput("Enter author name: ");
+        int copies = readIntInput("Enter number of copies: ");
+
+        if (copies < 1) {
+            cout << "Number of copies must be at least 1.\n";
+            return;
+        }
+
+        Book newBook(nextBookId++, title, author, copies, copies);
+        books.push_back(newBook);
+        saveBooks();
+
+        cout << "Book added successfully with ID " << newBook.id << ".\n";
+    }
+
+    void displayAllBooks() const {
+        if (books.empty()) {
+            cout << "No books in the library yet.\n";
+            return;
+        }
+        cout << "\n----- All Books -----\n";
+        for (const auto &b : books) b.display();
+    }
+
+    Book* findBookById(int id) {
+        for (auto &b : books) {
+            if (b.id == id) return &b;
+        }
+        return nullptr;
+    }
+
+    void searchBooks() const {
+        if (books.empty()) {
+            cout << "No books in the library yet.\n";
+            return;
+        }
+
+        cout << "Search by (1) Title  (2) Author: ";
+        int choice;
+        cin >> choice;
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
+        string query = readLineInput("Enter search keyword: ");
+
+        vector<Book> results;
+        for (const auto &b : books) {
+            if (choice == 1 && containsIgnoreCase(b.title, query)) results.push_back(b);
+            else if (choice == 2 && containsIgnoreCase(b.author, query)) results.push_back(b);
+        }
+
+        if (results.empty()) {
+            cout << "No matching books found.\n";
+        } else {
+            cout << "\n----- Search Results (" << results.size() << ") -----\n";
+            for (const auto &b : results) b.display();
+        }
+    }
+
+
+    void addMember() {
+        string name = readLineInput("Enter member name: ");
+        string contact = readLineInput("Enter member contact (phone/email): ");
+
+        Member newMember(nextMemberId++, name, contact);
+        members.push_back(newMember);
+        saveMembers();
+
+        cout << "Member registered successfully with ID " << newMember.id << ".\n";
+    }
+
+    void displayAllMembers() const {
+        if (members.empty()) {
+            cout << "No members registered yet.\n";
+            return;
+        }
+        cout << "\n----- All Members -----\n";
+        for (const auto &m : members) m.display();
+    }
+
+    Member* findMemberById(int id) {
+        for (auto &m : members) {
+            if (m.id == id) return &m;
+        }
+        return nullptr;
+    }
+
+
+    void issueBook() {
+        if (books.empty() || members.empty()) {
+            cout << "Need at least one book and one member to issue a book.\n";
+            return;
+        }
+
+        int memberId = readIntInput("Enter member ID: ");
+        Member *member = findMemberById(memberId);
+        if (!member) {
+            cout << "Member not found.\n";
+            return;
+        }
+
+        int bookId = readIntInput("Enter book ID to issue: ");
+        Book *book = findBookById(bookId);
+        if (!book) {
+            cout << "Book not found.\n";
+            return;
+        }
+
+        if (book->availableCopies <= 0) {
+            cout << "Sorry, '" << book->title << "' is currently out of stock.\n";
+            return;
+        }
+
+        bool alreadyHas = find(member->borrowedBookIds.begin(),
+                                member->borrowedBookIds.end(),
+                                bookId) != member->borrowedBookIds.end();
+        if (alreadyHas) {
+            cout << "This member has already borrowed this book.\n";
+            return;
+        }
+
+        book->availableCopies--;
+        member->borrowedBookIds.push_back(bookId);
+
+        saveBooks();
+        saveMembers();
+        logRecord("ISSUE | BookID:" + to_string(bookId) +
+                   " | MemberID:" + to_string(memberId) +
+                   " | Title:" + book->title +
+                   " | Member:" + member->name);
+
+        cout << "Book '" << book->title << "' issued to " << member->name << ".\n";
+    }
+
+    void returnBook() {
+        if (members.empty()) {
+            cout << "No members registered yet.\n";
+            return;
+        }
+
+        int memberId = readIntInput("Enter member ID: ");
+        Member *member = findMemberById(memberId);
+        if (!member) {
+            cout << "Member not found.\n";
+            return;
+        }
+
+        if (member->borrowedBookIds.empty()) {
+            cout << member->name << " has no borrowed books.\n";
+            return;
+        }
+
+        int bookId = readIntInput("Enter book ID to return: ");
+        auto it = find(member->borrowedBookIds.begin(),
+                        member->borrowedBookIds.end(), bookId);
+
+        if (it == member->borrowedBookIds.end()) {
+            cout << "This member did not borrow this book ID.\n";
+            return;
+        }
+
+        member->borrowedBookIds.erase(it);
+
+        Book *book = findBookById(bookId);
+        if (book) {
+            book->availableCopies++;
+        }
+
+        saveBooks();
+        saveMembers();
+        logRecord("RETURN | BookID:" + to_string(bookId) +
+                   " | MemberID:" + to_string(memberId) +
+                   " | Member:" + member->name);
+
+        cout << "Book returned successfully.\n";
+    }
+
+    void showMemberBorrowedBooks() const {
+        int memberId = readIntInput("Enter member ID: ");
+        const Member *member = nullptr;
+        for (const auto &m : members) {
+            if (m.id == memberId) { member = &m; break; }
+        }
+        if (!member) {
+            cout << "Member not found.\n";
+            return;
+        }
+        if (member->borrowedBookIds.empty()) {
+            cout << member->name << " currently has no borrowed books.\n";
+            return;
+        }
+        cout << "\nBooks borrowed by " << member->name << ":\n";
+        for (int bid : member->borrowedBookIds) {
+            for (const auto &b : books) {
+                if (b.id == bid) {
+                    cout << " - " << b.title << " by " << b.author << " (ID: " << b.id << ")\n";
+                }
+            }
+        }
+    }
+};
+
+
+void printMenu() {
+    cout << "\n========== Library Management System ==========\n";
+    cout << "1.  Add Book\n";
+    cout << "2.  Display All Books\n";
+    cout << "3.  Search Book (by Title/Author)\n";
+    cout << "4.  Add Member\n";
+    cout << "5.  Display All Members\n";
+    cout << "6.  Issue Book\n";
+    cout << "7.  Return Book\n";
+    cout << "8.  View Books Borrowed by a Member\n";
+    cout << "9.  Exit\n";
+    cout << "==================================================\n";
+}
+
+int main() {
+    Library library;
+    int choice;
+
+    cout << "Welcome to the Library Management System\n";
+
+    do {
+        printMenu();
+        choice = readIntInput("Enter your choice: ");
+
+        switch (choice) {
+            case 1: library.addBook(); break;
+            case 2: library.displayAllBooks(); break;
+            case 3: library.searchBooks(); break;
+            case 4: library.addMember(); break;
+            case 5: library.displayAllMembers(); break;
+            case 6: library.issueBook(); break;
+            case 7: library.returnBook(); break;
+            case 8: library.showMemberBorrowedBooks(); break;
+            case 9: cout << "Exiting. Goodbye!\n"; break;
+            default: cout << "Invalid choice. Please try again.\n";
+        }
+    } while (choice != 9);
+
+    return 0;
+}
